@@ -8,6 +8,11 @@ import { COLORS, SPACING } from './src/components/theme';
 import AppNavigator from './src/navigation/AppNavigator';
 import { initServices } from './src/services';
 
+/**
+ * Root app component.
+ * Opens the local SQLite database on startup before showing any screens.
+ * If opening fails, displays a safe retry screen without deleting existing data.
+ */
 export default function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState('');

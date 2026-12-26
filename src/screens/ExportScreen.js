@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import ConfirmModal from '../components/ConfirmModal';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import {
   createBackup,
@@ -18,6 +19,12 @@ import {
   shareFile,
 } from '../services';
 
+/**
+ * Export & Backup screen.
+ * 1. Exports a multi-sheet .xlsx workbook safely and lets the teacher share it.
+ * 2. Creates a WAL-safe SQLite backup (.db) and reminds users to save it off-device.
+ * 3. Validates any backup file and requires TWO confirmations before replacing data.
+ */
 export default function ExportScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -33,22 +40,41 @@ export default function ExportScreen() {
 
   const [backupResult, setBackupResult] = useState(null);
   const [restoreCandidate, setRestoreCandidate] = useState(null);
-  const [restoreStep, setRestoreStep] = useState(0); // 0 = closed, 1 = first check, 2 = final warning
+  // 0 = closed, 1 = first validation summary, 2 = final overwrite warning
+  const [restoreStep, setRestoreStep] = useState(0);
   const [restoreSuccess, setRestoreSuccess] = useState(false);
 
   const loadOptions = useCallback(async () => {
     setLoading(true);
     setError('');
     const semRes = await listSemesters();
-    setLoading(false);
     if (!semRes.ok) {
+      setLoading(false);
       setError(semRes.error.message);
       return;
     }
     setSemesters(semRes.data);
+    const nextSemId = semRes.data[0]?.id ?? null;
     setSemesterId((prev) =>
-      prev && semRes.data.some((s) => s.id === prev) ? prev : (semRes.data[0]?.id ?? null)
+      prev && semRes.data.some((s) => s.id === prev) ? prev : nextSemId
     );
+    // Preload classes for the initial semester before hiding the loading state
+    // so the Export button does not briefly appear disabled or flash "No classes".
+    if (nextSemId) {
+      const clsRes = await listClasses({ semesterId: nextSemId });
+      if (clsRes.ok) {
+        setClasses(clsRes.data);
+        setClassId((prev) =>
+          prev && clsRes.data.some((c) => c.id === prev) ? prev : (clsRes.data[0]?.id ?? null)
+        );
+      } else {
+        setError(clsRes.error.message);
+      }
+    } else {
+      setClasses([]);
+      setClassId(null);
+    }
+    setLoading(false);
   }, []);
 
   useEffect(() => {
@@ -57,7 +83,7 @@ export default function ExportScreen() {
 
   useEffect(() => {
     let active = true;
-    async function loadCls() {
+    async function loadClasses() {
       if (!semesterId) {
         setClasses([]);
         setClassId(null);
@@ -74,17 +100,14 @@ export default function ExportScreen() {
         setError(res.error.message);
       }
     }
-    loadCls();
+    loadClasses();
     return () => {
       active = false;
     };
   }, [semesterId]);
 
   const handleExport = async () => {
-    if (!classId || !semesterId) {
-      setError('Select a semester and class first.');
-      return;
-    }
+    if (!classId || !semesterId) return;
     setBusy(true);
     setError('');
     setExportFailed(false);
@@ -129,6 +152,7 @@ export default function ExportScreen() {
     setRestoreCandidate(null);
     setRestoreStep(0);
 
+    // Keep handlePickBackupForRestore safe when user cancels or picks an invalid file.
     const pickRes = await pickExcelFile();
     if (!pickRes.ok) {
       setBusy(false);
@@ -183,7 +207,7 @@ export default function ExportScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScreenContainer>
       <ErrorBanner
         testID="export-error-banner"
         message={error}
@@ -287,6 +311,7 @@ export default function ExportScreen() {
           </View>
         ) : null}
 
+        <Text style={styles.helper}>Choose a previously saved .db backup file to restore.</Text>
         <PrimaryButton
           testID="restore-backup-button"
           title="Restore Backup"
@@ -337,17 +362,11 @@ export default function ExportScreen() {
         confirmTestID="restore-step2-confirm"
         loading={busy}
       />
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
-  },
   card: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
@@ -360,6 +379,10 @@ const styles = StyleSheet.create({
     fontSize: 19,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  helper: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
   },
   reminderBox: {
     backgroundColor: COLORS.warningBg,

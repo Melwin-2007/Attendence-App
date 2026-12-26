@@ -2,8 +2,12 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
 import { COLORS, RADII, SPACING } from './theme';
 
+/**
+ * Accessible button component (always at least 48x48dp touch target).
+ * Supports visual variants mapped to the app theme tokens.
+ */
 const VARIANT_STYLES = {
-  primary: { bg: COLORS.primary, text: COLORS.textInverse, border: COLORS.primary },
+  primary: { bg: COLORS.primary, text: COLORS.textInverse, border: COLORS.primaryDark },
   present: { bg: COLORS.present, text: COLORS.textInverse, border: COLORS.present },
   absent: { bg: COLORS.absent, text: COLORS.textInverse, border: COLORS.absent },
   danger: { bg: COLORS.absent, text: COLORS.textInverse, border: COLORS.absent },
@@ -23,6 +27,7 @@ export default function PrimaryButton({
   accessibilityLabel,
 }) {
   const palette = VARIANT_STYLES[variant] || VARIANT_STYLES.primary;
+  // Block presses whenever the button is explicitly disabled OR an async action is running.
   const isBlocked = disabled || loading;
 
   return (
@@ -37,8 +42,8 @@ export default function PrimaryButton({
         styles.button,
         {
           backgroundColor: isBlocked ? COLORS.disabledBg : palette.bg,
-          borderColor: isBlocked ? COLORS.disabledBg : palette.border,
-          opacity: pressed && !isBlocked ? 0.85 : 1,
+          borderColor: isBlocked ? COLORS.border : palette.border,
+          opacity: pressed && !isBlocked ? 0.88 : 1,
         },
         style,
       ]}

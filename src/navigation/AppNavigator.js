@@ -12,6 +12,10 @@ import SetupScreen from '../screens/SetupScreen';
 
 const Stack = createNativeStackNavigator();
 
+/**
+ * Main navigation stack connecting all 7 offline attendance screens.
+ * Initial screen is Home so teachers can immediately resume or start roll call.
+ */
 export default function AppNavigator() {
   return (
     <NavigationContainer>

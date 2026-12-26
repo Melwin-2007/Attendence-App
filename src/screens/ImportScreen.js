@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import ConfirmModal from '../components/ConfirmModal';
@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import {
   confirmStudentImport,
@@ -15,6 +16,11 @@ import {
   previewStudentImport,
 } from '../services';
 
+/**
+ * Student Excel Import screen.
+ * Preview NEVER modifies the database. Nothing is saved until the user fixes any errors
+ * and taps Confirm Import (with an extra confirmation if the class already has students).
+ */
 export default function ImportScreen() {
   const [loadingClasses, setLoadingClasses] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -109,6 +115,7 @@ export default function ImportScreen() {
     setPreview(null);
   };
 
+  // Ask for extra confirmation if the class already has active students.
   const handleConfirmPress = () => {
     if (!preview) return;
     if (preview.existingRosterCount > 0) {
@@ -130,7 +137,7 @@ export default function ImportScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScreenContainer>
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       {classes.length === 0 ? (
@@ -140,6 +147,7 @@ export default function ImportScreen() {
         />
       ) : (
         <View style={styles.card}>
+          <Text style={styles.heading}>Import Student Roster (.xlsx)</Text>
           <ChipSelector
             label="Target Class"
             options={classes.map((c) => ({ value: c.id, label: c.name }))}
@@ -170,6 +178,7 @@ export default function ImportScreen() {
 
       {busy && !preview ? <LoadingState message="Reading spreadsheet..." /> : null}
 
+      {/* Shown only if header names could not be matched automatically */}
       {preview && preview.needsManualMapping ? (
         <View style={styles.card} testID="manual-mapping-card">
           <Text style={styles.heading}>Map Spreadsheet Columns</Text>
@@ -303,17 +312,11 @@ export default function ImportScreen() {
         onCancel={() => setShowOverwriteConfirm(false)}
         confirmTestID="overwrite-confirm-button"
       />
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
-  },
   card: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,

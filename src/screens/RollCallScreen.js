@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import ConfirmModal from '../components/ConfirmModal';
 import EmptyState from '../components/EmptyState';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import { ATTENDANCE_STATUS, SESSION_STATUS } from '../contracts';
 import {
@@ -17,11 +18,27 @@ import {
   undoLastAction,
 } from '../services';
 
+/**
+ * Generates a unique ID for each button tap so the database can ignore duplicate requests.
+ */
 function makeRequestId(sessionId, position) {
   return `s${sessionId}-p${position}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/**
+ * Fast Roll Call screen.
+ * Shows one student at a time with large, well-separated Present and Absent buttons.
+ *
+ * Important safety rules (from AGENTS.md):
+ * - Every student starts unmarked (NULL). NULL is never treated as Absent.
+ * - `isSavingRef` prevents two fast taps within the same frame from marking twice.
+ * - Android hardware Back button asks before leaving so progress is never lost.
+ * - Undo persists in the database, so it works even after closing the app.
+ */
 export default function RollCallScreen({ navigation, route }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 640;
+
   const sessionId = route?.params?.sessionId ?? null;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -216,7 +233,7 @@ export default function RollCallScreen({ navigation, route }) {
       : 0;
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScreenContainer>
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <View style={styles.progressSection}>
@@ -225,7 +242,7 @@ export default function RollCallScreen({ navigation, route }) {
             {displayIndex} of {session.totalStudents}
           </Text>
           <Text style={styles.countsText}>
-            P: {counts.present} · A: {counts.absent}
+            Present: {counts.present} · Absent: {counts.absent} · Left: {counts.unmarked}
           </Text>
         </View>
         <View style={styles.progressTrack}>
@@ -243,17 +260,19 @@ export default function RollCallScreen({ navigation, route }) {
             {currentRecord.nameSnapshot}
           </Text>
           <Text style={styles.usn}>{currentRecord.usnSnapshot}</Text>
+          <Text style={styles.hint}>Tap once to mark and move to the next student.</Text>
         </View>
       ) : null}
 
-      <View style={styles.markSection}>
+      {/* On wide screens buttons sit side-by-side; on phones they stack vertically */}
+      <View style={[styles.markSection, isWide && styles.markSectionWide]}>
         <PrimaryButton
           testID="mark-present-button"
           title="PRESENT"
           variant="present"
           disabled={saving || !currentRecord}
           onPress={() => handleMark(ATTENDANCE_STATUS.PRESENT)}
-          style={styles.bigButton}
+          style={[styles.bigButton, isWide && styles.bigButtonWide]}
           textStyle={styles.bigButtonText}
         />
         <PrimaryButton
@@ -262,7 +281,7 @@ export default function RollCallScreen({ navigation, route }) {
           variant="absent"
           disabled={saving || !currentRecord}
           onPress={() => handleMark(ATTENDANCE_STATUS.ABSENT)}
-          style={styles.bigButton}
+          style={[styles.bigButton, isWide && styles.bigButtonWide]}
           textStyle={styles.bigButtonText}
         />
       </View>
@@ -311,7 +330,7 @@ export default function RollCallScreen({ navigation, route }) {
           onPress={handleCancelAndLeave}
         />
       </ConfirmModal>
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
@@ -321,12 +340,6 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     justifyContent: 'center',
     backgroundColor: COLORS.background,
-  },
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.xl,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
   },
   progressSection: {
     gap: SPACING.sm,
@@ -343,7 +356,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
   },
   countsText: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
@@ -367,15 +380,16 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   rollLabel: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: COLORS.textSecondary,
     textTransform: 'uppercase',
+    letterSpacing: 0.8,
   },
   rollNo: {
     fontSize: 48,
     fontWeight: '800',
-    color: COLORS.textPrimary,
+    color: COLORS.primary,
   },
   studentName: {
     fontSize: 24,
@@ -388,12 +402,24 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     fontWeight: '600',
   },
+  hint: {
+    marginTop: SPACING.xs,
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+  },
   markSection: {
     gap: SPACING.xl,
+  },
+  markSectionWide: {
+    flexDirection: 'row',
   },
   bigButton: {
     minHeight: 112,
     borderRadius: RADII.lg,
+  },
+  bigButtonWide: {
+    flex: 1,
   },
   bigButtonText: {
     fontSize: 26,
@@ -403,7 +429,7 @@ const styles = StyleSheet.create({
   secondaryRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
-    marginTop: SPACING.md,
+    marginTop: SPACING.sm,
   },
   secondaryBtn: {
     flex: 1,

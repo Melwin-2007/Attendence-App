@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import EmptyState from '../components/EmptyState';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import {
   createAcademicYear,
@@ -18,6 +19,11 @@ import {
   listSubjects,
 } from '../services';
 
+/**
+ * Setup screen for creating the academic structure in order:
+ * 1. Academic Year -> 2. Semester -> 3. Class / Section -> 4. Subjects.
+ * All writes go through src/services.js to the local SQLite database.
+ */
 export default function SetupScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -117,6 +123,7 @@ export default function SetupScreen() {
     loadSubjects(classId);
   }, [classId, loadSubjects]);
 
+  // Shared helper to avoid repeating saving/error/notice state logic on all 4 forms.
   const runAction = async (fn, onSuccess) => {
     setSaving(true);
     setError('');
@@ -138,10 +145,14 @@ export default function SetupScreen() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+    <ScreenContainer>
+      <Text style={styles.subtitle}>
+        Follow steps 1 to 4 in order: Academic Year, Semester, Class, then Subjects.
+      </Text>
+
       <ErrorBanner message={error} onDismiss={() => setError('')} />
       {notice ? (
-        <View style={styles.notice}>
+        <View style={styles.notice} accessibilityLiveRegion="polite">
           <Text style={styles.noticeText}>{notice}</Text>
         </View>
       ) : null}
@@ -157,7 +168,7 @@ export default function SetupScreen() {
         <TextInput
           style={styles.input}
           placeholder="e.g. 2026-27"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={yearName}
           onChangeText={setYearName}
           accessibilityLabel="Academic year name"
@@ -190,7 +201,7 @@ export default function SetupScreen() {
         <TextInput
           style={styles.input}
           placeholder="e.g. Sem 3"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={semesterName}
           onChangeText={setSemesterName}
           accessibilityLabel="Semester name"
@@ -223,7 +234,7 @@ export default function SetupScreen() {
         <TextInput
           style={styles.input}
           placeholder="e.g. CSE-3A"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={className}
           onChangeText={setClassName}
           accessibilityLabel="Class name"
@@ -265,7 +276,7 @@ export default function SetupScreen() {
         <TextInput
           style={styles.input}
           placeholder="Subject name (e.g. Data Structures)"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={subjectName}
           onChangeText={setSubjectName}
           accessibilityLabel="Subject name"
@@ -273,7 +284,7 @@ export default function SetupScreen() {
         <TextInput
           style={styles.input}
           placeholder="Optional code (e.g. CS301)"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={subjectCode}
           onChangeText={setSubjectCode}
           accessibilityLabel="Subject code"
@@ -294,16 +305,15 @@ export default function SetupScreen() {
           }
         />
       </View>
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
+  subtitle: {
+    fontSize: 15,
+    color: COLORS.textSecondary,
+    lineHeight: 21,
   },
   card: {
     backgroundColor: COLORS.surface,

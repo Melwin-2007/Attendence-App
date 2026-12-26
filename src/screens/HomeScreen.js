@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import ConfirmModal from '../components/ConfirmModal';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import {
   cancelSession,
@@ -16,7 +17,32 @@ import {
   startSession,
 } from '../services';
 
+/**
+ * Turns internal session status codes into clear teacher-friendly text labels.
+ */
+function formatSessionStatus(status) {
+  switch (status) {
+    case 'IN_PROGRESS':
+      return 'In Progress';
+    case 'PAUSED':
+      return 'Paused';
+    case 'REVIEW':
+      return 'Ready for Review';
+    default:
+      return status;
+  }
+}
+
+/**
+ * Home dashboard screen.
+ * 1. Checks for any unfinished session so the teacher can resume after a crash/restart.
+ * 2. Lets the teacher pick a class and subject and start roll call in one tap.
+ * 3. Links to Setup, Student Import, History, and Export/Backup.
+ */
 export default function HomeScreen({ navigation }) {
+  const { width } = useWindowDimensions();
+  const isWide = width >= 640;
+
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -27,6 +53,7 @@ export default function HomeScreen({ navigation }) {
   const [selectedSubjectId, setSelectedSubjectId] = useState(null);
   const [discardTarget, setDiscardTarget] = useState(null);
 
+  // Loads unfinished sessions and classes together when Home opens or regains focus.
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -63,6 +90,7 @@ export default function HomeScreen({ navigation }) {
     return unsub;
   }, [navigation, loadDashboard]);
 
+  // Whenever the selected class changes, fetch that class's subjects.
   useEffect(() => {
     let active = true;
     async function loadSubjects() {
@@ -140,23 +168,32 @@ export default function HomeScreen({ navigation }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>Offline Attendance</Text>
+    <ScreenContainer>
+      <View style={styles.headerBlock}>
+        <Text style={styles.title}>Offline Attendance</Text>
+        <Text style={styles.subtitle}>
+          All records are saved locally on this device. No internet or login required.
+        </Text>
+      </View>
+
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       {loading ? <LoadingState message="Checking saved sessions..." /> : null}
 
+      {/* Recovery banner appears only when an unfinished session exists */}
       {!loading && unfinished.length > 0 ? (
         <View style={styles.recoverySection} testID="recovery-banner">
           <Text style={styles.recoveryHeading}>Unfinished Session Found</Text>
           {unfinished.map((item) => (
             <View key={item.session.id} style={styles.recoveryCard}>
-              <Text style={styles.recoveryTitle}>
-                {item.className} — {item.subjectName}
-              </Text>
+              <View style={styles.recoveryTitleRow}>
+                <Text style={styles.recoveryTitle}>
+                  {item.className} — {item.subjectName}
+                </Text>
+                <Text style={styles.statusPill}>{formatSessionStatus(item.session.status)}</Text>
+              </View>
               <Text style={styles.recoveryMeta}>
-                Status: {item.session.status} · Progress: {item.counts.present + item.counts.absent} of{' '}
-                {item.counts.total} marked
+                Progress: {item.counts.present + item.counts.absent} of {item.counts.total} marked
               </Text>
               <View style={styles.rowActions}>
                 <PrimaryButton
@@ -179,6 +216,7 @@ export default function HomeScreen({ navigation }) {
         </View>
       ) : null}
 
+      {/* Quick Start card */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Start Roll Call</Text>
         <ChipSelector
@@ -204,27 +242,35 @@ export default function HomeScreen({ navigation }) {
         />
       </View>
 
-      <View style={styles.navGrid}>
-        <PrimaryButton
-          title="Setup (Year / Sem / Class / Subject)"
-          variant="secondary"
-          onPress={() => navigation.navigate('Setup')}
-        />
-        <PrimaryButton
-          title="Import Students (.xlsx)"
-          variant="secondary"
-          onPress={() => navigation.navigate('Import')}
-        />
-        <PrimaryButton
-          title="History & Percentages"
-          variant="secondary"
-          onPress={() => navigation.navigate('History')}
-        />
-        <PrimaryButton
-          title="Export & Backup"
-          variant="secondary"
-          onPress={() => navigation.navigate('Export')}
-        />
+      {/* Main navigation buttons: 2 columns on wide screens, stacked on phones */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Manage & Reports</Text>
+        <View style={[styles.navGrid, isWide && styles.navGridWide]}>
+          <PrimaryButton
+            title="Setup (Year / Sem / Class / Subject)"
+            variant="secondary"
+            onPress={() => navigation.navigate('Setup')}
+            style={isWide ? styles.navBtnWide : null}
+          />
+          <PrimaryButton
+            title="Import Students (.xlsx)"
+            variant="secondary"
+            onPress={() => navigation.navigate('Import')}
+            style={isWide ? styles.navBtnWide : null}
+          />
+          <PrimaryButton
+            title="History & Percentages"
+            variant="secondary"
+            onPress={() => navigation.navigate('History')}
+            style={isWide ? styles.navBtnWide : null}
+          />
+          <PrimaryButton
+            title="Export & Backup"
+            variant="secondary"
+            onPress={() => navigation.navigate('Export')}
+            style={isWide ? styles.navBtnWide : null}
+          />
+        </View>
       </View>
 
       <ConfirmModal
@@ -241,21 +287,23 @@ export default function HomeScreen({ navigation }) {
         onCancel={() => setDiscardTarget(null)}
         loading={busy}
       />
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
+  headerBlock: {
+    gap: SPACING.xs,
   },
   title: {
-    fontSize: 26,
-    fontWeight: '700',
+    fontSize: 28,
+    fontWeight: '800',
     color: COLORS.textPrimary,
+  },
+  subtitle: {
+    fontSize: 15,
+    color: COLORS.textSecondary,
+    lineHeight: 21,
   },
   recoverySection: {
     backgroundColor: COLORS.warningBg,
@@ -273,10 +321,29 @@ const styles = StyleSheet.create({
   recoveryCard: {
     gap: SPACING.sm,
   },
+  recoveryTitleRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
   recoveryTitle: {
     fontSize: 16,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  statusPill: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.warningText,
+    backgroundColor: COLORS.surface,
+    borderColor: COLORS.warningBorder,
+    borderWidth: 1,
+    borderRadius: RADII.pill,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 3,
+    overflow: 'hidden',
   },
   recoveryMeta: {
     fontSize: 15,
@@ -304,5 +371,13 @@ const styles = StyleSheet.create({
   },
   navGrid: {
     gap: SPACING.sm,
+  },
+  navGridWide: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  navBtnWide: {
+    flexBasis: '48%',
+    flexGrow: 1,
   },
 });

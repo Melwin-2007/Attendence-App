@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import ConfirmModal from '../components/ConfirmModal';
@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import { ATTENDANCE_STATUS, EVENT_SOURCE, SESSION_STATUS } from '../contracts';
 import {
@@ -19,6 +20,42 @@ import {
   listSubjects,
 } from '../services';
 
+/**
+ * Friendly text label for attendance record statuses.
+ * Keeps text labels visible so users never rely on color alone.
+ */
+function formatRecordStatus(status) {
+  if (status === ATTENDANCE_STATUS.PRESENT) return 'PRESENT';
+  if (status === ATTENDANCE_STATUS.ABSENT) return 'ABSENT';
+  return 'UNMARKED';
+}
+
+/**
+ * Friendly text label for session lifecycle statuses.
+ */
+function formatSessionStatus(status) {
+  switch (status) {
+    case SESSION_STATUS.COMPLETED:
+      return 'COMPLETED';
+    case SESSION_STATUS.CANCELLED:
+      return 'CANCELLED';
+    case SESSION_STATUS.IN_PROGRESS:
+      return 'IN PROGRESS';
+    case SESSION_STATUS.PAUSED:
+      return 'PAUSED';
+    case SESSION_STATUS.REVIEW:
+      return 'REVIEW';
+    default:
+      return status;
+  }
+}
+
+/**
+ * History, Attendance Percentages, and Audit Change Log screen.
+ * - Percentages use COMPLETED sessions only: P / (P + A) * 100.
+ * - Shows "—" when P + A === 0 (never NaN or 0%).
+ * - Editing a COMPLETED session requires a reason and appends to the Change Log.
+ */
 export default function HistoryScreen() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -49,10 +86,10 @@ export default function HistoryScreen() {
         return;
       }
       setClasses(res.data);
-      if (res.data.length === 0) {
+      const firstId = res.data[0]?.id ?? null;
+      setClassId(firstId);
+      if (!firstId) {
         setLoading(false);
-      } else {
-        setClassId(res.data[0].id);
       }
     }
     loadClasses();
@@ -74,8 +111,6 @@ export default function HistoryScreen() {
       if (res.ok) {
         setSubjects(res.data);
         setSubjectId(null);
-      } else {
-        setError(res.error.message);
       }
     }
     loadSubjects();
@@ -85,13 +120,10 @@ export default function HistoryScreen() {
   }, [classId]);
 
   const loadData = useCallback(async () => {
-    if (!classId) {
-      setLoading(false);
-      return;
-    }
+    if (!classId) return;
     setLoading(true);
     setError('');
-    const [pctRes, histRes, logRes] = await Promise.all([
+    const [pctRes, sessRes, logRes] = await Promise.all([
       getStudentPercentages({ classId, subjectId }),
       listSessionHistory({ classId, subjectId, includeCancelled: true }),
       getChangeLog({ classId, subjectId }),
@@ -99,8 +131,8 @@ export default function HistoryScreen() {
     setLoading(false);
     if (!pctRes.ok) setError(pctRes.error.message);
     else setPercentages(pctRes.data);
-    if (!histRes.ok) setError(histRes.error.message);
-    else setSessions(histRes.data);
+    if (!sessRes.ok) setError(sessRes.error.message);
+    else setSessions(sessRes.data);
     if (!logRes.ok) setError(logRes.error.message);
     else setChangeLog(logRes.data);
   }, [classId, subjectId]);
@@ -111,6 +143,7 @@ export default function HistoryScreen() {
 
   const openSessionDetail = async (session) => {
     setBusy(true);
+    setError('');
     const res = await getSessionState({ sessionId: session.id });
     setBusy(false);
     if (!res.ok) {
@@ -120,6 +153,7 @@ export default function HistoryScreen() {
     setActiveSessionDetail(res.data);
   };
 
+  // Correcting submitted attendance requires a non-empty written reason.
   const handleSaveCorrection = async () => {
     if (!editRecord || !activeSessionDetail) return;
     if (!editReason.trim()) {
@@ -147,7 +181,7 @@ export default function HistoryScreen() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScreenContainer>
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <View style={styles.card}>
@@ -190,33 +224,50 @@ export default function HistoryScreen() {
 
       {loading ? <LoadingState message="Loading history..." /> : null}
 
-      {!loading && tab === 'percentages' ? (
+      {!loading && classes.length === 0 ? (
+        <EmptyState
+          title="No classes yet"
+          message="Open Setup to create a class, import students, and take attendance."
+        />
+      ) : null}
+
+      {!loading && classes.length > 0 && tab === 'percentages' ? (
         <View style={styles.card} testID="percentages-list">
           <Text style={styles.heading}>Attendance Percentages (Completed only)</Text>
           {percentages.length === 0 ? (
             <EmptyState title="No students yet" message="Import students to view percentages." />
           ) : (
-            percentages.map((st) => (
-              <View key={st.studentId} style={styles.row}>
-                <View style={styles.rowMain}>
-                  <Text style={styles.rowTitle}>
-                    {st.rollNo} — {st.name}
-                    {st.isActive === 0 ? ' (Inactive)' : ''}
-                  </Text>
-                  <Text style={styles.rowSub}>
-                    P: {st.present} · A: {st.absent}
+            percentages.map((st) => {
+              const isLow = st.percentage !== null && st.percentage < 75;
+              const isGood = st.percentage !== null && st.percentage >= 75;
+              return (
+                <View key={st.studentId} style={styles.row}>
+                  <View style={styles.rowMain}>
+                    <Text style={styles.rowTitle}>
+                      {st.rollNo} — {st.name}
+                      {st.isActive === 0 ? ' (Inactive)' : ''}
+                    </Text>
+                    <Text style={styles.rowSub}>
+                      Present: {st.present} · Absent: {st.absent}
+                    </Text>
+                  </View>
+                  <Text
+                    style={[
+                      styles.pctText,
+                      isGood && styles.pctGood,
+                      isLow && styles.pctLow,
+                    ]}
+                  >
+                    {st.percentage === null ? '—' : `${st.percentage.toFixed(1)}%`}
                   </Text>
                 </View>
-                <Text style={styles.pctText}>
-                  {st.percentage === null ? '—' : `${st.percentage.toFixed(1)}%`}
-                </Text>
-              </View>
-            ))
+              );
+            })
           )}
         </View>
       ) : null}
 
-      {!loading && tab === 'sessions' && !activeSessionDetail ? (
+      {!loading && classes.length > 0 && tab === 'sessions' && !activeSessionDetail ? (
         <View style={styles.card}>
           <Text style={styles.heading}>Sessions</Text>
           {sessions.length === 0 ? (
@@ -234,17 +285,26 @@ export default function HistoryScreen() {
                     {s.subjectName} · {s.sessionDate} (S{s.slotNumber})
                   </Text>
                   <Text style={styles.rowSub}>
-                    P: {s.counts.present} · A: {s.counts.absent} · Blank: {s.counts.unmarked}
+                    Present: {s.counts.present} · Absent: {s.counts.absent} · Unmarked:{' '}
+                    {s.counts.unmarked}
                   </Text>
                 </View>
-                <Text style={styles.statusChip}>{s.status}</Text>
+                <Text
+                  style={[
+                    styles.statusChip,
+                    s.status === SESSION_STATUS.COMPLETED && styles.chipCompleted,
+                    s.status === SESSION_STATUS.CANCELLED && styles.chipCancelled,
+                  ]}
+                >
+                  {formatSessionStatus(s.status)}
+                </Text>
               </Pressable>
             ))
           )}
         </View>
       ) : null}
 
-      {!loading && tab === 'sessions' && activeSessionDetail ? (
+      {!loading && classes.length > 0 && tab === 'sessions' && activeSessionDetail ? (
         <View style={styles.card}>
           <PrimaryButton
             title="← Back to Session List"
@@ -252,8 +312,12 @@ export default function HistoryScreen() {
             onPress={() => setActiveSessionDetail(null)}
           />
           <Text style={styles.heading}>
-            {activeSessionDetail.session.sessionDate} · {activeSessionDetail.session.status}
+            {activeSessionDetail.session.sessionDate} ·{' '}
+            {formatSessionStatus(activeSessionDetail.session.status)}
           </Text>
+          {activeSessionDetail.session.status === SESSION_STATUS.COMPLETED ? (
+            <Text style={styles.helper}>Tap any student row to make a logged correction.</Text>
+          ) : null}
           {activeSessionDetail.records.map((rec) => (
             <Pressable
               key={rec.id}
@@ -276,13 +340,22 @@ export default function HistoryScreen() {
                 </Text>
                 <Text style={styles.rowSub}>{rec.usnSnapshot}</Text>
               </View>
-              <Text style={styles.statusChip}>{rec.status ?? 'BLANK'}</Text>
+              <Text
+                style={[
+                  styles.statusChip,
+                  rec.status === ATTENDANCE_STATUS.PRESENT && styles.chipCompleted,
+                  rec.status === ATTENDANCE_STATUS.ABSENT && styles.chipCancelled,
+                  rec.status === null && styles.chipUnmarked,
+                ]}
+              >
+                {formatRecordStatus(rec.status)}
+              </Text>
             </Pressable>
           ))}
         </View>
       ) : null}
 
-      {!loading && tab === 'changelog' ? (
+      {!loading && classes.length > 0 && tab === 'changelog' ? (
         <View style={styles.card}>
           <Text style={styles.heading}>Change Log (Audit Trail)</Text>
           {changeLog.length === 0 ? (
@@ -338,23 +411,17 @@ export default function HistoryScreen() {
           testID="correction-reason-input"
           style={styles.input}
           placeholder="Required reason (e.g. verified roll sheet)"
-          placeholderTextColor="#6B7280"
+          placeholderTextColor={COLORS.textSecondary}
           value={editReason}
           onChangeText={setEditReason}
           accessibilityLabel="Correction reason"
         />
       </ConfirmModal>
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
-  },
   card: {
     backgroundColor: COLORS.surface,
     borderColor: COLORS.border,
@@ -367,6 +434,10 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     color: COLORS.textPrimary,
+  },
+  helper: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
   },
   row: {
     minHeight: 52,
@@ -400,8 +471,14 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '800',
     color: COLORS.textPrimary,
-    minWidth: 58,
+    minWidth: 60,
     textAlign: 'right',
+  },
+  pctGood: {
+    color: COLORS.presentText,
+  },
+  pctLow: {
+    color: COLORS.warningText,
   },
   statusChip: {
     fontSize: 12,
@@ -411,6 +488,19 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: RADII.sm,
+    overflow: 'hidden',
+  },
+  chipCompleted: {
+    color: COLORS.presentText,
+    backgroundColor: COLORS.presentSoft,
+  },
+  chipCancelled: {
+    color: COLORS.absentText,
+    backgroundColor: COLORS.absentSoft,
+  },
+  chipUnmarked: {
+    color: COLORS.warningText,
+    backgroundColor: COLORS.warningBg,
   },
   input: {
     minHeight: 48,
@@ -420,5 +510,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     fontSize: 15,
     color: COLORS.textPrimary,
+    backgroundColor: COLORS.surface,
   },
 });

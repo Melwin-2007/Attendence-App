@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import ChipSelector from '../components/ChipSelector';
 import ConfirmModal from '../components/ConfirmModal';
@@ -7,6 +7,7 @@ import EmptyState from '../components/EmptyState';
 import ErrorBanner from '../components/ErrorBanner';
 import LoadingState from '../components/LoadingState';
 import PrimaryButton from '../components/PrimaryButton';
+import ScreenContainer from '../components/ScreenContainer';
 import { COLORS, RADII, SPACING } from '../components/theme';
 import { ATTENDANCE_STATUS, EVENT_SOURCE } from '../contracts';
 import {
@@ -17,6 +18,20 @@ import {
   undoLastAction,
 } from '../services';
 
+/**
+ * Converts a stored attendance code into a readable text label.
+ * NULL is always shown as UNMARKED — never as Absent.
+ */
+function formatAttendanceLabel(status) {
+  if (status === ATTENDANCE_STATUS.PRESENT) return 'PRESENT';
+  if (status === ATTENDANCE_STATUS.ABSENT) return 'ABSENT';
+  return 'UNMARKED';
+}
+
+/**
+ * Review & Submit screen shown after roll call (or when tapping Review early).
+ * Lets the teacher filter students, fix mistakes, and confirm before finalizing.
+ */
 export default function ReviewScreen({ navigation, route }) {
   const sessionId = route?.params?.sessionId ?? null;
   const [loading, setLoading] = useState(true);
@@ -58,6 +73,7 @@ export default function ReviewScreen({ navigation, route }) {
     loadReview();
   }, [loadReview]);
 
+  // Saves a pre-submission fix and refreshes the counts from the database.
   const handleCorrect = async (newStatus) => {
     if (!selectedRecord || !session) return;
     setBusy(true);
@@ -107,6 +123,7 @@ export default function ReviewScreen({ navigation, route }) {
     setSubmitted(true);
   };
 
+  // Unmarked students always require explicit teacher confirmation before submitting.
   const handleSubmitPress = () => {
     if (counts.unmarked > 0) {
       setShowUnmarkedConfirm(true);
@@ -175,21 +192,21 @@ export default function ReviewScreen({ navigation, route }) {
   });
 
   return (
-    <ScrollView contentContainerStyle={styles.container}>
+    <ScreenContainer>
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <View style={styles.countsGrid} testID="review-counts">
         <View style={[styles.countBox, { backgroundColor: COLORS.presentSoft }]}>
-          <Text style={styles.countNum}>{counts.present}</Text>
-          <Text style={styles.countLabel}>Present</Text>
+          <Text style={[styles.countNum, { color: COLORS.presentText }]}>{counts.present}</Text>
+          <Text style={[styles.countLabel, { color: COLORS.presentText }]}>Present</Text>
         </View>
         <View style={[styles.countBox, { backgroundColor: COLORS.absentSoft }]}>
-          <Text style={styles.countNum}>{counts.absent}</Text>
-          <Text style={styles.countLabel}>Absent</Text>
+          <Text style={[styles.countNum, { color: COLORS.absentText }]}>{counts.absent}</Text>
+          <Text style={[styles.countLabel, { color: COLORS.absentText }]}>Absent</Text>
         </View>
         <View style={[styles.countBox, { backgroundColor: COLORS.warningBg }]}>
-          <Text style={styles.countNum}>{counts.unmarked}</Text>
-          <Text style={styles.countLabel}>Unmarked</Text>
+          <Text style={[styles.countNum, { color: COLORS.warningText }]}>{counts.unmarked}</Text>
+          <Text style={[styles.countLabel, { color: COLORS.warningText }]}>Unmarked</Text>
         </View>
         <View style={[styles.countBox, { backgroundColor: COLORS.surface }]}>
           <Text style={styles.countNum}>{counts.total}</Text>
@@ -209,6 +226,7 @@ export default function ReviewScreen({ navigation, route }) {
       />
 
       <View style={styles.card}>
+        <Text style={styles.helper}>Tap any student row below to change their status.</Text>
         {filteredRecords.length === 0 ? (
           <EmptyState title="No students in this filter" message="Try another filter tab above." />
         ) : (
@@ -228,11 +246,11 @@ export default function ReviewScreen({ navigation, route }) {
               <Text
                 style={[
                   styles.statusBadge,
-                  rec.status === 'P' && styles.badgeP,
-                  rec.status === 'A' && styles.badgeA,
+                  rec.status === ATTENDANCE_STATUS.PRESENT && styles.badgeP,
+                  rec.status === ATTENDANCE_STATUS.ABSENT && styles.badgeA,
                 ]}
               >
-                {rec.status ?? 'BLANK'}
+                {formatAttendanceLabel(rec.status)}
               </Text>
             </Pressable>
           ))
@@ -308,7 +326,7 @@ export default function ReviewScreen({ navigation, route }) {
         onCancel={() => setShowCancelConfirm(false)}
         loading={busy}
       />
-    </ScrollView>
+    </ScreenContainer>
   );
 }
 
@@ -318,12 +336,6 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     justifyContent: 'center',
     backgroundColor: COLORS.background,
-  },
-  container: {
-    padding: SPACING.lg,
-    gap: SPACING.lg,
-    backgroundColor: COLORS.background,
-    flexGrow: 1,
   },
   countsGrid: {
     flexDirection: 'row',
@@ -357,6 +369,11 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
     gap: SPACING.xs,
   },
+  helper: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    paddingBottom: SPACING.xs,
+  },
   recordRow: {
     minHeight: 56,
     flexDirection: 'row',
@@ -380,14 +397,16 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   statusBadge: {
-    minWidth: 64,
+    minWidth: 88,
     textAlign: 'center',
     paddingVertical: SPACING.xs,
     paddingHorizontal: SPACING.sm,
     borderRadius: RADII.sm,
+    fontSize: 12,
     fontWeight: '700',
     color: COLORS.warningText,
     backgroundColor: COLORS.warningBg,
+    overflow: 'hidden',
   },
   badgeP: {
     color: COLORS.presentText,
