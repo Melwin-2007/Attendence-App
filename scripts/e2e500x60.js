@@ -216,18 +216,18 @@ async function main() {
         dbStatusMap.set(`${r.session_id}:${r.student_id}`, r.status ?? null);
       }
 
-      const firstSessionCol = 5;
-      const pctColIdx = firstSessionCol + dbSessions.length + 3;
+      const firstSessionCol = 3;
+      const pctColIdx = firstSessionCol + dbSessions.length;
 
       for (let rowIdx = 0; rowIdx < matrix.rows.length; rowIdx += 1) {
         const stRow = matrix.rows[rowIdx];
-        const excelRow = ws.getRow(rowIdx + 2);
+        const excelRow = ws.getRow(rowIdx + 3);
 
         // Verify '=TEST Student' stays literal text, never a formula.
         if (stRow.rollNo === '005') {
-          const nameVal = excelRow.getCell(3).value;
+          const nameVal = excelRow.getCell(2).value;
           if (typeof nameVal !== 'string' || nameVal !== '=TEST Student') {
-            console.error('MISMATCH: formula injection guard failed on row', rowIdx + 2, nameVal);
+            console.error('MISMATCH: formula injection guard failed on row', rowIdx + 3, nameVal);
             mismatches += 1;
           }
         }
