@@ -233,7 +233,7 @@ export default function RollCallScreen({ navigation, route }) {
       : 0;
 
   return (
-    <ScreenContainer>
+    <ScreenContainer compact>
       <ErrorBanner message={error} onDismiss={() => setError('')} />
 
       <View style={styles.progressSection}>
@@ -253,14 +253,18 @@ export default function RollCallScreen({ navigation, route }) {
       {currentRecord ? (
         <View style={styles.studentCard} testID="current-student-card">
           <Text style={styles.rollLabel}>Roll Number</Text>
-          <Text style={styles.rollNo} testID="current-roll-no">
+          <Text
+            style={styles.rollNo}
+            testID="current-roll-no"
+            numberOfLines={1}
+            adjustsFontSizeToFit
+          >
             {currentRecord.rollNoSnapshot}
           </Text>
           <Text style={styles.studentName} testID="current-student-name">
             {currentRecord.nameSnapshot}
           </Text>
           <Text style={styles.usn}>{currentRecord.usnSnapshot}</Text>
-          <Text style={styles.hint}>Tap once to mark and move to the next student.</Text>
         </View>
       ) : null}
 
@@ -294,6 +298,7 @@ export default function RollCallScreen({ navigation, route }) {
           disabled={saving || !canUndo}
           onPress={handleUndo}
           style={styles.secondaryBtn}
+          textStyle={styles.secondaryBtnText}
         />
         <PrimaryButton
           testID="pause-button"
@@ -302,6 +307,7 @@ export default function RollCallScreen({ navigation, route }) {
           disabled={saving}
           onPress={handlePauseAndLeave}
           style={styles.secondaryBtn}
+          textStyle={styles.secondaryBtnText}
         />
         <PrimaryButton
           testID="review-button"
@@ -310,6 +316,7 @@ export default function RollCallScreen({ navigation, route }) {
           disabled={saving}
           onPress={handleGoToReview}
           style={styles.secondaryBtn}
+          textStyle={styles.secondaryBtnText}
         />
       </View>
 
@@ -342,26 +349,27 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
   },
   progressSection: {
-    gap: SPACING.sm,
+    gap: 6,
   },
   progressHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     flexWrap: 'wrap',
-    gap: SPACING.sm,
+    gap: SPACING.xs,
   },
   progressText: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: COLORS.textPrimary,
   },
   countsText: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '600',
     color: COLORS.textSecondary,
   },
   progressTrack: {
-    height: 10,
+    height: 8,
     backgroundColor: COLORS.surfaceAlt,
     borderRadius: RADII.pill,
     overflow: 'hidden',
@@ -375,63 +383,65 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     borderWidth: 1,
     borderRadius: RADII.lg,
-    padding: SPACING.xl,
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.lg,
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.xs,
   },
   rollLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
     color: COLORS.textSecondary,
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
   rollNo: {
-    fontSize: 48,
+    fontSize: 44,
+    lineHeight: 48,
     fontWeight: '800',
     color: COLORS.primary,
   },
   studentName: {
-    fontSize: 24,
+    fontSize: 22,
+    lineHeight: 27,
     fontWeight: '700',
     color: COLORS.textPrimary,
     textAlign: 'center',
   },
   usn: {
-    fontSize: 16,
+    fontSize: 15,
     color: COLORS.textSecondary,
     fontWeight: '600',
   },
-  hint: {
-    marginTop: SPACING.xs,
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-  },
   markSection: {
-    gap: SPACING.xl,
+    gap: SPACING.md,
   },
   markSectionWide: {
     flexDirection: 'row',
   },
   bigButton: {
-    minHeight: 112,
+    minHeight: 84,
     borderRadius: RADII.lg,
+    paddingVertical: SPACING.md,
   },
   bigButtonWide: {
     flex: 1,
+    minHeight: 112,
   },
   bigButtonText: {
-    fontSize: 26,
+    fontSize: 24,
     fontWeight: '800',
     letterSpacing: 1,
   },
   secondaryRow: {
     flexDirection: 'row',
     gap: SPACING.sm,
-    marginTop: SPACING.sm,
   },
   secondaryBtn: {
     flex: 1,
+    paddingHorizontal: SPACING.sm,
+  },
+  secondaryBtnText: {
+    fontSize: 15,
   },
 });

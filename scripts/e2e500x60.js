@@ -235,16 +235,21 @@ async function main() {
         let dbP = 0;
         let dbA = 0;
         for (let cIdx = 0; cIdx < dbSessions.length; cIdx += 1) {
-          const expected = dbStatusMap.get(`${dbSessions[cIdx].id}:${stRow.studentId}`) ?? null;
+          const rawExpected = dbStatusMap.get(`${dbSessions[cIdx].id}:${stRow.studentId}`) ?? null;
+          let expectedCell = null;
+          if (rawExpected === 'P') {
+            dbP += 1;
+            expectedCell = dbP; // Running cumulative present count: 1, 2, 3...
+          } else if (rawExpected === 'A') {
+            dbA += 1;
+            expectedCell = 'A';
+          }
           const actual = excelRow.getCell(firstSessionCol + cIdx).value ?? null;
           checkedCells += 1;
 
-          if (expected === 'P') dbP += 1;
-          else if (expected === 'A') dbA += 1;
-
-          if (expected !== actual) {
+          if (expectedCell !== actual) {
             console.error(
-              `MISMATCH: ${matrix.sheetName} row=${rowIdx + 2} col=${firstSessionCol + cIdx} expected=${expected} actual=${actual}`
+              `MISMATCH: ${matrix.sheetName} row=${rowIdx + 2} col=${firstSessionCol + cIdx} expected=${expectedCell} actual=${actual}`
             );
             mismatches += 1;
           }

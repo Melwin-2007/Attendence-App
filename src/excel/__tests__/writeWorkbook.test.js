@@ -24,13 +24,16 @@ function sampleExportData() {
     sessions: [
       { id: 1, subjectId: 1, sessionDate: '2026-10-01', slotNumber: 1, status: 'COMPLETED', startedAt: 's1', submittedAt: 'e1' },
       { id: 2, subjectId: 1, sessionDate: '2026-10-01', slotNumber: 2, status: 'COMPLETED', startedAt: 's2', submittedAt: 'e2' },
-      { id: 3, subjectId: 1, sessionDate: '2026-10-02', slotNumber: 1, status: 'CANCELLED', startedAt: 's3', cancelReason: 'Rain' },
+      { id: 3, subjectId: 1, sessionDate: '2026-10-02', slotNumber: 1, status: 'COMPLETED', startedAt: 's3', submittedAt: 'e3' },
+      { id: 4, subjectId: 1, sessionDate: '2026-10-03', slotNumber: 1, status: 'CANCELLED', startedAt: 's4', cancelReason: 'Rain' },
     ],
     records: [
       { sessionId: 1, studentId: 1, status: 'P' },
       { sessionId: 2, studentId: 1, status: 'A' },
+      { sessionId: 3, studentId: 1, status: 'P' },
       { sessionId: 1, studentId: 2, status: null },
       { sessionId: 2, studentId: 2, status: null },
+      { sessionId: 3, studentId: 2, status: null },
     ],
     events: [
       { id: 1, sessionId: 1, studentId: 1, previousStatus: 'A', newStatus: 'P', source: 'HISTORY_CORRECT', reason: 'Verified', createdAt: 't1' },
@@ -39,7 +42,7 @@ function sampleExportData() {
 }
 
 describe('Member B M5 ExcelJS writer and atomic export', () => {
-  it('should generate and reload workbook verifying names, "001" text, formula-injection guard, empty NULL, cached %, and 2 same-day columns', async () => {
+  it('should generate and reload workbook verifying names, "001" text, cumulative present counts, formula-injection guard, empty NULL, cached %, and 2 same-day columns', async () => {
     const data = sampleExportData();
     const { bytes, sheetNames } = await buildWorkbookBuffer(data);
 
@@ -53,9 +56,15 @@ describe('Member B M5 ExcelJS writer and atomic export', () => {
     expect(new Set(sheetNames).size).toBe(sheetNames.length);
 
     const subj1 = wb.getWorksheet(sheetNames[2]);
-    // Header row has two distinct same-day columns.
+    // Header row has two distinct same-day columns plus next day.
     expect(subj1.getCell('E1').value).toBe('2026-10-01 (S1)');
     expect(subj1.getCell('F1').value).toBe('2026-10-01 (S2)');
+    expect(subj1.getCell('G1').value).toBe('2026-10-02');
+
+    // Present cells use cumulative running count (1, 2, ...); Absent stays 'A'.
+    expect(subj1.getCell('E2').value).toBe(1);
+    expect(subj1.getCell('F2').value).toBe('A');
+    expect(subj1.getCell('G2').value).toBe(2);
 
     // Roll number stays exact text "001".
     expect(subj1.getCell('A2').value).toBe('001');
@@ -69,22 +78,48 @@ describe('Member B M5 ExcelJS writer and atomic export', () => {
     // Unmarked cell is completely empty (null/undefined), never "A".
     expect(subj1.getCell('E3').value).toBeNull();
 
-    // Percentage cell carries BOTH formula and cached numeric result.
-    const pct1 = subj1.getCell('J2').value;
+    // Present column uses COUNT() over numeric cumulative counts.
+    const presentFormula = subj1.getCell('H2').value;
+    expect(presentFormula.formula).toContain('COUNT(');
+    expect(presentFormula.result).toBe(2);
+
+    // Percentage cell carries BOTH formula and cached numeric result (2/3).
+    const pct1 = subj1.getCell('K2').value;
     expect(typeof pct1).toBe('object');
     expect(pct1.formula).toContain('IF(');
-    expect(pct1.result).toBe(0.5);
+    expect(pct1.result).toBeCloseTo(2 / 3, 6);
 
     // 0/0 percentage cell has formula and blank cached result (ExcelJS omits empty string <v> on reload).
-    const pct2 = subj1.getCell('J3').value;
+    const pct2 = subj1.getCell('K3').value;
     expect(typeof pct2).toBe('object');
     expect(pct2.formula).toContain('IF(');
     expect(pct2.result === undefined || pct2.result === '').toBe(true);
 
     // Session Log includes CANCELLED session.
     const sessionLog = wb.getWorksheet('Session Log');
-    expect(sessionLog.getCell('E4').value).toBe('CANCELLED');
-    expect(sessionLog.getCell('L4').value).toBe('Rain');
+    expect(sessionLog.getCell('E5').value).toBe('CANCELLED');
+    expect(sessionLog.getCell('L5').value).toBe('Rain');
+  });
+
+  it('should name exported file using class name and semester', async () => {
+    let savedName = null;
+    const okIo = {
+      async writeExportAtomic(targetName, _temp, bytes, verifyFn) {
+        await verifyFn(bytes);
+        savedName = targetName;
+        return { fileUri: `file://${targetName}`, fileName: targetName, byteSize: bytes.byteLength };
+      },
+    };
+    const res = await exportClassSemesterWorkbook(
+      { classId: 1, semesterId: 1 },
+      {
+        getExportDataFn: async () => ok(sampleExportData()),
+        io: okIo,
+      }
+    );
+    expect(res.ok).toBe(true);
+    expect(savedName).toBe('CSE-3A_Sem_3.xlsx');
+    expect(res.data.fileName).toBe('CSE-3A_Sem_3.xlsx');
   });
 
   it('should keep previous export intact and clean temp file when atomic write fails', async () => {

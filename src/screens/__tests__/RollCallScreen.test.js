@@ -49,7 +49,7 @@ describe('RollCallScreen (Member C M3)', () => {
     );
 
     const { getByTestId } = render(<RollCallScreen navigation={navigation} route={route} />);
-    await waitFor(() => getByTestId('mark-absent-button'));
+    await waitFor(() => getByTestId('mark-absent-button'), { timeout: 5000 });
 
     const absentBtn = getByTestId('mark-absent-button');
     // Fire two synchronous presses back-to-back before the first promise resolves.

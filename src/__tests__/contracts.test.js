@@ -32,7 +32,7 @@ describe('contracts, fakes, and real services wiring', () => {
   it('should run a basic start -> mark -> double-tap -> undo -> review -> submit flow on fakes', async () => {
     const start = await fakes.startSession({ classId: 1, subjectId: 1, sessionDate: '2026-12-26' });
     expect(start.ok).toBe(true);
-    expect(start.data.counts).toEqual({ present: 0, absent: 0, unmarked: 10, total: 10 });
+    expect(start.data.counts).toEqual({ present: 0, absent: 0, unmarked: 74, total: 74 });
     expect(start.data.currentRecord.rollNoSnapshot).toBe('001');
 
     const sessionId = start.data.session.id;
@@ -77,7 +77,7 @@ describe('contracts, fakes, and real services wiring', () => {
     const okSubmit = await fakes.submitSession({ sessionId, allowUnmarked: true });
     expect(okSubmit.ok).toBe(true);
     expect(okSubmit.data.session.status).toBe(SESSION_STATUS.COMPLETED);
-    expect(okSubmit.data.counts.unmarked).toBe(10);
+    expect(okSubmit.data.counts.unmarked).toBe(74);
 
     const pcts = await fakes.getStudentPercentages({ classId: 1, subjectId: 1 });
     expect(pcts.ok).toBe(true);

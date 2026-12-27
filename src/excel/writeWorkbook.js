@@ -127,7 +127,7 @@ function writeReadmeSheet(workbook, model) {
   const legendHeader = sheet.addRow(['Legend / Symbol', 'Meaning']);
   styleHeaderRow(legendHeader, 2);
 
-  const presentLegend = sheet.addRow(['P', 'Present (counted in percentage)']);
+  const presentLegend = sheet.addRow(['1, 2, 3...', 'Present (running count of attended classes)']);
   presentLegend.getCell(1).fill = PRESENT_FILL;
   presentLegend.getCell(1).alignment = { horizontal: 'center' };
   presentLegend.getCell(1).border = THIN_BORDER;
@@ -239,11 +239,13 @@ function writeSubjectSheet(workbook, matrix) {
     setLiteralTextCell(row.getCell(3), rData.name);
     row.getCell(4).value = rData.statusLabel;
 
+    let runningPresent = 0;
     for (let sIdx = 0; sIdx < rData.statuses.length; sIdx += 1) {
       const cell = row.getCell(firstSessionCol + sIdx);
       const status = rData.statuses[sIdx];
       if (status === 'P') {
-        cell.value = 'P';
+        runningPresent += 1;
+        cell.value = runningPresent;
         cell.fill = PRESENT_FILL;
       } else if (status === 'A') {
         cell.value = 'A';
@@ -257,7 +259,7 @@ function writeSubjectSheet(workbook, matrix) {
 
     if (sessionHeaders.length > 0) {
       row.getCell(presentColIdx).value = {
-        formula: `COUNTIF(${firstSessionLetter}${rowNum}:${lastSessionLetter}${rowNum},"P")`,
+        formula: `COUNT(${firstSessionLetter}${rowNum}:${lastSessionLetter}${rowNum})`,
         result: rData.present,
       };
       row.getCell(absentColIdx).value = {
@@ -507,6 +509,10 @@ export async function buildWorkbookBuffer(exportData) {
   workbook.creator = 'Attendance App';
   workbook.created = new Date();
   workbook.calcProperties.fullCalcOnLoad = false;
+  // Open straight on the first Subject attendance sheet instead of README (when present).
+  if (model.subjectMatrices.length > 0) {
+    workbook.views = [{ activeTab: 2 }];
+  }
 
   writeReadmeSheet(workbook, model);
   writeStudentMasterSheet(workbook, model);

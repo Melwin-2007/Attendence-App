@@ -6,7 +6,6 @@
 import ExcelJS from 'exceljs';
 
 import { ERROR_CODES, err, ok } from '../contracts';
-import { getLocalDateString } from '../utils/localDate';
 import { sanitizeFileNamePart } from './workbookData';
 import { buildWorkbookBuffer } from './writeWorkbook';
 
@@ -45,8 +44,7 @@ export async function exportClassSemesterWorkbook(
 
   const activeIo = resolveFileIo(io);
   const { meta } = dataResult.data;
-  const datePart = getLocalDateString();
-  const stem = `${sanitizeFileNamePart(meta.className)}_${sanitizeFileNamePart(meta.semesterName)}_Attendance_${datePart}`;
+  const stem = `${sanitizeFileNamePart(meta.className)}_${sanitizeFileNamePart(meta.semesterName)}`;
   const targetFileName = `${stem}.xlsx`;
   const tempFileName = `${stem}.tmp.xlsx`;
 
