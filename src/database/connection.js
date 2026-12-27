@@ -4,6 +4,7 @@
  */
 import * as SQLite from 'expo-sqlite';
 
+import { seedDefaultDataIfEmpty } from './defaultSeed';
 import { runMigrations } from './migrations';
 
 export const DATABASE_FILE_NAME = 'attendance.db';
@@ -30,11 +31,13 @@ export async function initDatabase(db) {
 }
 
 /**
- * Opens the app's persistent SQLite database on Android.
+ * Opens the app's persistent SQLite database on Android and seeds the default
+ * class/subject/students on first launch when the database is empty.
  * @param {string} [dbName=DATABASE_FILE_NAME]
  */
 export async function openAppDatabase(dbName = DATABASE_FILE_NAME) {
   const db = await SQLite.openDatabaseAsync(dbName);
   await initDatabase(db);
+  await seedDefaultDataIfEmpty(db);
   return db;
 }
